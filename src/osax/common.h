@@ -4,7 +4,7 @@
 #define SA_SOCKET_PATH_FMT "/tmp/yabai-sa_%s.socket"
 #define SA_SOCKET_BUFF_LEN 0x1000
 
-#define OSAX_VERSION                "2.1.33"
+#define OSAX_VERSION                "2.1.34"
 
 #define OSAX_ATTRIB_DOCK_SPACES     0x01
 #define OSAX_ATTRIB_DPPM            0x02
@@ -13,6 +13,8 @@
 #define OSAX_ATTRIB_MOV_SPACE       0x10
 #define OSAX_ATTRIB_SET_WINDOW      0x20
 #define OSAX_ATTRIB_ANIM_TIME       0x40
+// not in OSAX_ATTRIB_ALL: yabai itself never sends SA_OPCODE_WINDOW_ORDERING_GROUP
+#define OSAX_ATTRIB_ORDERING_GROUP  0x80
 
 #define OSAX_ATTRIB_ALL             (OSAX_ATTRIB_DOCK_SPACES | \
                                      OSAX_ATTRIB_DPPM | \
@@ -43,6 +45,7 @@ enum sa_opcode
     SA_OPCODE_WINDOW_ORDER_IN       = 0x11,
     SA_OPCODE_WINDOW_LIST_TO_SPACE  = 0x12,
     SA_OPCODE_WINDOW_TO_SPACE       = 0x13,
+    SA_OPCODE_WINDOW_ORDERING_GROUP = 0x14,
 };
 
 #endif

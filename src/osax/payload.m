@@ -54,6 +54,8 @@ extern CGError SLSGetWindowBounds(int cid, uint32_t wid, CGRect *frame);
 extern CGError SLSGetWindowTransform(int cid, uint32_t wid, CGAffineTransform *t);
 extern CGError SLSSetWindowTransform(int cid, uint32_t wid, CGAffineTransform t);
 extern CGError SLSOrderWindow(int cid, uint32_t wid, int order, uint32_t rel_wid);
+extern CGError SLSAddWindowToWindowOrderingGroup(int cid, uint32_t parent_wid, uint32_t child_wid, int order);
+extern CGError SLSRemoveFromOrderingGroup(int cid, uint32_t wid);
 extern void SLSManagedDisplaySetCurrentSpace(int cid, CFStringRef display_ref, uint64_t sid);
 extern uint64_t SLSManagedDisplayGetCurrentSpace(int cid, CFStringRef display_ref);
 extern CFStringRef SLSCopyManagedDisplayForSpace(int cid, uint64_t sid);
@@ -896,6 +898,27 @@ static void do_window_swap_proxy_out(char *message, char *end)
     CFRelease(transaction);
 }
 
+// a child in a window's ordering group is moved along when its parent is reordered
+// only this connection may group windows owned by other processes
+static void do_window_ordering_group(char *message, char *end)
+{
+    uint32_t parent_wid;
+    unpack(parent_wid);
+
+    uint32_t child_wid;
+    unpack(child_wid);
+    if (!child_wid) return;
+
+    int order;
+    unpack(order);
+
+    if (order) {
+        SLSAddWindowToWindowOrderingGroup(SLSMainConnectionID(), parent_wid, child_wid, order);
+    } else {
+        SLSRemoveFromOrderingGroup(SLSMainConnectionID(), child_wid);
+    }
+}
+
 static void do_window_order(char *message, char *end)
 {
     uint32_t a_wid;
@@ -986,6 +1009,7 @@ static void do_handshake(int sockfd)
     if (move_space_fp)                     attrib |= OSAX_ATTRIB_MOV_SPACE;
     if (set_front_window_fp)               attrib |= OSAX_ATTRIB_SET_WINDOW;
     if (animation_time_addr)               attrib |= OSAX_ATTRIB_ANIM_TIME;
+    attrib |= OSAX_ATTRIB_ORDERING_GROUP;
 
     char bytes[BUFSIZ] = {};
     int version_length = strlen(OSAX_VERSION);
@@ -1052,6 +1076,9 @@ static void handle_message(int sockfd, char *message, int length)
     } break;
     case SA_OPCODE_WINDOW_ORDER: {
         do_window_order(message, end);
+    } break;
+    case SA_OPCODE_WINDOW_ORDERING_GROUP: {
+        do_window_ordering_group(message, end);
     } break;
     case SA_OPCODE_WINDOW_ORDER_IN: {
         do_window_order_in(message, end);
