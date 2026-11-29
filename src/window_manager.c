@@ -1777,13 +1777,9 @@ bool window_manager_add_existing_application_windows(struct space_manager *sm, s
                             if (matched) {
                                 window_manager_create_and_add_window(sm, wm, application, element_ref, element_wid, false);
                             }
-                        } else {
-                            CFRelease(element_ref);
                         }
 
                         CFRelease(role);
-                    } else {
-                        CFRelease(element_ref);
                     }
 
                     if (!matched) CFRelease(element_ref);
