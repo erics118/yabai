@@ -194,6 +194,7 @@ void window_manager_apply_manage_rules_to_window(struct space_manager *sm, struc
     }
 
     if (match) window_manager_apply_manage_rule_effects_to_window(sm, wm, window, &effects);
+    if (effects.scratchpad) free(effects.scratchpad);
 }
 
 void window_manager_apply_rules_to_window(struct space_manager *sm, struct window_manager *wm, struct window *window, char *window_title, char *window_role, char *window_subrole, bool one_shot_rules)
@@ -218,6 +219,7 @@ void window_manager_apply_rules_to_window(struct space_manager *sm, struct windo
     }
 
     if (match) window_manager_apply_rule_effects_to_window(sm, wm, window, &effects);
+    if (effects.scratchpad) free(effects.scratchpad);
 }
 
 // matches rules the same way as the two apply functions above, without applying any effects
@@ -1341,7 +1343,10 @@ static void window_manager_make_key_window(ProcessSerialNumber *window_psn, uint
     g_event_bytes[0x04] = 0xf8;
     g_event_bytes[0x3a] = 0x10;
     memcpy(g_event_bytes + 0x3c, &window_id, sizeof(uint32_t));
-    memset(g_event_bytes + 0x20, 0xff, 0x10);
+    memcpy(g_event_bytes + 0x14, "\x80\x84\x2e\xc1", 4);
+    memcpy(g_event_bytes + 0x1c, "\x80\x84\x2e\xc1", 4);
+    memcpy(g_event_bytes + 0x24, "\x80\x84\x2e\xc1", 4);
+    memcpy(g_event_bytes + 0x2c, "\x80\x84\x2e\xc1", 4);
 
     g_event_bytes[0x08] = 0x01;
     SLPSPostEventRecordTo(window_psn, g_event_bytes);
@@ -1741,6 +1746,8 @@ bool window_manager_add_existing_application_windows(struct space_manager *sm, s
                     int app_window_list_len = ts_buf_len(app_window_list);
                     if (app_window_list_len == 0) break;
 
+                    bool matched = false;
+
                     memcpy(data+0xc, &element_id, sizeof(uint64_t));
                     AXUIElementRef element_ref = _AXUIElementCreateWithRemoteToken(data_ref);
                     if (!element_ref) continue;
@@ -1752,7 +1759,6 @@ bool window_manager_add_existing_application_windows(struct space_manager *sm, s
                         ++probe_role_count;
                         if (CFEqual(role, kAXWindowRole)) {
                             uint32_t element_wid = ax_window_id(element_ref);
-                            bool matched = false;
 
                             ++probe_window_count;
                             probe_last_window_element_id = element_id;
@@ -1770,8 +1776,6 @@ bool window_manager_add_existing_application_windows(struct space_manager *sm, s
 
                             if (matched) {
                                 window_manager_create_and_add_window(sm, wm, application, element_ref, element_wid, false);
-                            } else {
-                                CFRelease(element_ref);
                             }
                         } else {
                             CFRelease(element_ref);
@@ -1781,6 +1785,8 @@ bool window_manager_add_existing_application_windows(struct space_manager *sm, s
                     } else {
                         CFRelease(element_ref);
                     }
+
+                    if (!matched) CFRelease(element_ref);
                 }
 
                 CFRelease(data_ref);
@@ -2378,7 +2384,8 @@ void window_manager_wait_for_native_fullscreen_transition(struct window *window)
         workspace_is_macos_ventura() ||
         workspace_is_macos_sonoma() ||
         workspace_is_macos_sequoia() ||
-        (workspace_is_macos_tahoe() || workspace_is_macos_goldengate())) {
+        workspace_is_macos_tahoe() ||
+        workspace_is_macos_goldengate()) {
         while (!space_is_user(space_manager_active_space())) {
 
             //
