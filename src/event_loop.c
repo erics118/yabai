@@ -14,6 +14,7 @@ volatile bool __pending_gesture;
 volatile bool __pending_synthesized_gesture;
 volatile uint64_t __last_gesture_time;
 volatile uint64_t __last_cmd_tab_time;
+static uint64_t g_mission_control_enter_time;
 
 static void update_window_notifications(void)
 {
@@ -1061,7 +1062,13 @@ static EVENT_HANDLER(SLS_SPACE_CREATED)
         if (workspace_is_macos_goldengate()) {
             debug("%s: MISSION_CONTROL_ENTER %lld\n", __FUNCTION__, sid);
             g_mission_control_sid = sid;
-            event_loop_post(&g_event_loop, MISSION_CONTROL_SHOW_ALL_WINDOWS, NULL, 0);
+
+            // the dock also creates and keeps a type 3 space when it launches
+            // MISSION_CONTROL_ENTER starts the exit poll, which clears that false enter
+            if (!mission_control_is_active()) {
+                g_mission_control_mode = MISSION_CONTROL_MODE_SHOW;
+                event_loop_post(&g_event_loop, MISSION_CONTROL_ENTER, NULL, 0);
+            }
         }
     }
 }
@@ -1570,6 +1577,7 @@ static EVENT_HANDLER(MISSION_CONTROL_ENTER)
 {
     debug("%s:\n", __FUNCTION__);
     g_mission_control_mode = MISSION_CONTROL_MODE_SHOW;
+    g_mission_control_enter_time = read_os_timer();
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK_FOR_EXIT, NULL, 0);
@@ -1581,6 +1589,19 @@ static EVENT_HANDLER(MISSION_CONTROL_ENTER)
 static EVENT_HANDLER(MISSION_CONTROL_CHECK_FOR_EXIT)
 {
     if (!mission_control_is_active()) return;
+
+    if (workspace_is_macos_goldengate()) {
+        // give the overlay 1s to appear after the enter
+        bool in_grace = read_os_timer() - g_mission_control_enter_time < read_os_freq();
+        if (in_grace || goldengate_mission_control_overlay_visible()) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 0.1f * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                event_loop_post(&g_event_loop, MISSION_CONTROL_CHECK_FOR_EXIT, NULL, 0);
+            });
+        } else {
+            event_loop_post(&g_event_loop, MISSION_CONTROL_EXIT, NULL, 0);
+        }
+        return;
+    }
 
     CFArrayRef window_list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, 0);
     int window_count = CFArrayGetCount(window_list);
@@ -1636,6 +1657,7 @@ static EVENT_HANDLER(MISSION_CONTROL_EXIT)
 
     event_signal_push(SIGNAL_MISSION_CONTROL_EXIT, (void*)(uintptr_t)g_mission_control_mode);
     g_mission_control_mode = MISSION_CONTROL_MODE_INACTIVE;
+    g_mission_control_sid = 0;
 }
 
 static EVENT_HANDLER(DOCK_DID_RESTART)
