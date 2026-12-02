@@ -1081,9 +1081,10 @@ static EVENT_HANDLER(SLS_SPACE_DESTROYED)
 {
     uint64_t sid = (uint64_t)(intptr_t) context;
     if (sid == g_mission_control_sid) {
-        debug("%s: MISSION_CONTROL_EXIT %lld\n", __FUNCTION__, sid);
+        // a window drag inside mission control also creates and destroys type 3 spaces
+        // the exit poll ends mission control once its overlay is gone
+        debug("%s: type 3 space destroyed %lld\n", __FUNCTION__, sid);
         g_mission_control_sid = 0;
-        event_loop_post(&g_event_loop, MISSION_CONTROL_EXIT, NULL, 0);
     } else {
         struct view *view = table_find(&g_space_manager.view, &sid);
         if (view) {
