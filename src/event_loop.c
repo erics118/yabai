@@ -358,6 +358,8 @@ out:
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 static EVENT_HANDLER(APPLICATION_FRONT_SWITCHED)
 {
+    goldengate_detect_mission_control();
+
     struct process *process = context;
     struct application *application = window_manager_find_application(&g_window_manager, process->pid);
 
@@ -645,6 +647,8 @@ static EVENT_HANDLER(WINDOW_DESTROYED)
 
 static EVENT_HANDLER(WINDOW_FOCUSED)
 {
+    goldengate_detect_mission_control();
+
     __atomic_store_n(&__pending_window_focus, false, __ATOMIC_RELEASE);
     uint32_t window_id = (uint32_t)(intptr_t) context;
 
@@ -1219,6 +1223,8 @@ static EVENT_HANDLER(DISPLAY_RESIZED)
 
 static EVENT_HANDLER(MOUSE_DOWN)
 {
+    goldengate_detect_mission_control();
+
     if (mission_control_is_active())                     goto out;
     if (g_mouse_state.current_action != MOUSE_MODE_NONE) goto out;
 
@@ -1733,6 +1739,9 @@ static EVENT_HANDLER(SYSTEM_WOKE)
 static EVENT_HANDLER(DAEMON_MESSAGE)
 {
     TIME_FUNCTION;
+
+    // set the mode before the command reads it, since space commands refuse during mission control
+    goldengate_detect_mission_control();
 
     FILE *rsp         = NULL;
     int bytes_read    = 0;

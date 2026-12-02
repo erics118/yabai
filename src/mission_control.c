@@ -140,3 +140,15 @@ static bool goldengate_mission_control_overlay_visible(void)
     CFRelease(window_list);
     return found;
 }
+
+// macOS 27 sends no mission control notification, so callers check for the overlay themselves
+static void goldengate_detect_mission_control(void)
+{
+    if (!workspace_is_macos_goldengate()) return;
+    if (mission_control_is_active()) return;
+    if (!goldengate_mission_control_overlay_visible()) return;
+
+    debug("%s: mission control overlay is visible\n", __FUNCTION__);
+    g_mission_control_mode = MISSION_CONTROL_MODE_SHOW;
+    event_loop_post(&g_event_loop, MISSION_CONTROL_ENTER, NULL, 0);
+}
